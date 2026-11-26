@@ -13,8 +13,10 @@ import {
 } from '../../lib/validation.js';
 import { OpeningStatus } from '../../generated/prisma/enums.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { DEGREE_TYPES } from '../../lib/academics.js';
+import { readSkillList, skillListSchema } from '../../lib/skills.js';
 
-export const ALLOWED_DEGREE_TYPES = ['B.Tech / B.E.', 'M.Tech / M.E.', 'BCA', 'MCA', 'B.Sc', 'M.Sc', 'BBA', 'MBA'];
+export const ALLOWED_DEGREE_TYPES = DEGREE_TYPES;
 const STATUSES = Object.values(OpeningStatus) as [OpeningStatus, ...OpeningStatus[]];
 
 export const openingSchema = z.object({
@@ -37,6 +39,9 @@ export const openingSchema = z.object({
   description: optionalString(2000, 'Description / Mini JD must not exceed 2000 characters'),
   applicationLink: requiredString('Application link is required'),
   status: enumValue(STATUSES, 'Status').nullish(),
+  // Structured skill requirements used by the career assistant. Optional; omitted on update = unchanged.
+  requiredSkills: skillListSchema('requiredSkills', 30).nullish(),
+  preferredSkills: skillListSchema('preferredSkills', 30).nullish(),
 });
 export type OpeningInput = z.infer<typeof openingSchema>;
 
@@ -65,6 +70,8 @@ export function toOpeningDto(o: OpeningWithCreator, trackedIds: Set<bigint>) {
     isTracked: trackedIds.has(o.id),
     deadline: formatDate(o.deadline),
     description: o.description,
+    requiredSkills: readSkillList(o.requiredSkills),
+    preferredSkills: readSkillList(o.preferredSkills),
     applicationLink: o.applicationLink,
     status: o.status,
     createdAt: formatDateTime(o.createdAt),
@@ -222,6 +229,8 @@ function openingData(input: OpeningInput, applicationLink: string) {
     deadline: input.deadline,
     description: input.description,
     applicationLink,
+    ...(input.requiredSkills != null ? { requiredSkills: input.requiredSkills } : {}),
+    ...(input.preferredSkills != null ? { preferredSkills: input.preferredSkills } : {}),
   };
 }
 

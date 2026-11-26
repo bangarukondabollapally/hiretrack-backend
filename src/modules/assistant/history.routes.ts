@@ -29,6 +29,8 @@ export const toMessageDto = (m: ChatMessage) => ({
   role: m.role,
   content: m.content,
   createdAt: formatDateTime(m.createdAt),
+  /** Structured career guidance saved with assistant replies (null for older messages). */
+  guidance: m.role === 'ASSISTANT' && m.metadata && typeof m.metadata === 'object' ? m.metadata : null,
 });
 
 export async function getOwnedConversation(id: bigint, userId: bigint) {

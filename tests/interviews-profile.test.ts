@@ -81,6 +81,14 @@ describe('profile', () => {
       experienceSummary: '',
       avatarPreset: null,
       avatarDataUrl: null,
+      skills: [],
+      projects: [],
+      degreeType: null,
+      branch: null,
+      yearOfStudy: null,
+      graduationYear: null,
+      cgpa: null,
+      activeBacklogs: null,
     });
   });
 

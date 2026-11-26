@@ -4,6 +4,8 @@
 // previous Spring Boot/Hibernate backend (snake_case columns, native enums).
 // It is not used to create or migrate the production database: run
 // `npm run db:check` to confirm it matches the live schema (read-only diff).
+// Columns added after the migration are created by src/db/schemaUpgrade.ts,
+// which only ever ADDS missing nullable columns (never alters or drops).
 //
 // Child rows (interviews, application_tags, chat_messages, user_tracked_openings)
 // have no ON DELETE CASCADE at the database level; services delete them
@@ -80,6 +82,16 @@ model Profile {
   avatarDataUrl     String?   @map("avatar_data_url") @db.LongText
   createdAt         DateTime  @map("created_at") @db.DateTime(6)
   updatedAt         DateTime? @map("updated_at") @db.DateTime(6)
+
+  // Career-assistant fields (added by src/db/schemaUpgrade.ts; all nullable)
+  skills         Json?
+  projects       Json?
+  degreeType     String? @map("degree_type") @db.VarChar(50)
+  branch         String? @db.VarChar(50)
+  yearOfStudy    String? @map("year_of_study") @db.VarChar(20)
+  graduationYear Int?    @map("graduation_year")
+  cgpa           Float?
+  activeBacklogs Int?    @map("active_backlogs")
 
   user User @relation(fields: [userId], references: [id])
 
@@ -174,6 +186,8 @@ model PlacementOpening {
   status              OpeningStatus
   createdAt           DateTime      @map("created_at") @db.DateTime(6)
   updatedAt           DateTime?     @map("updated_at") @db.DateTime(6)
+  requiredSkills      Json?         @map("required_skills")
+  preferredSkills     Json?         @map("preferred_skills")
 
   createdBy User?                @relation(fields: [createdByUserId], references: [id])
   trackedBy UserTrackedOpening[]
@@ -216,6 +230,8 @@ model ChatMessage {
   role           MessageRole
   content        String      @db.Text
   createdAt      DateTime    @map("created_at") @db.DateTime(6)
+  // Structured career guidance attached to assistant replies (validated server-side)
+  metadata       Json?
 
   conversation Conversation @relation(fields: [conversationId], references: [id])
 

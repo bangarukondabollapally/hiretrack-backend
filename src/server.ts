@@ -3,9 +3,11 @@ import { createApp } from './app.js';
 import { prisma } from './db/prisma.js';
 import { logger } from './lib/logger.js';
 import { provisionAdmins } from './modules/auth/auth.service.js';
+import { upgradeSchema } from './db/schemaUpgrade.js';
 
 async function main() {
   await prisma.$connect();
+  if (env.DB_AUTO_UPGRADE) await upgradeSchema();
   await provisionAdmins();
 
   if (!env.GROQ_API_KEY || !env.GROQ_MODEL) {
