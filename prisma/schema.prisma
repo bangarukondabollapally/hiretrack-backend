@@ -1,0 +1,224 @@
+// HireTrack database schema.
+//
+// This schema maps onto the EXISTING MySQL tables originally created by the
+// previous Spring Boot/Hibernate backend (snake_case columns, native enums).
+// It is not used to create or migrate the production database: run
+// `npm run db:check` to confirm it matches the live schema (read-only diff).
+//
+// Child rows (interviews, application_tags, chat_messages, user_tracked_openings)
+// have no ON DELETE CASCADE at the database level; services delete them
+// explicitly inside a transaction.
+
+generator client {
+  provider = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SCREENING
+  INTERVIEW
+  OFFER
+  REJECTED
+  WITHDRAWN
+}
+
+enum InterviewOutcome {
+  PENDING
+  PASSED
+  FAILED
+  CANCELLED
+}
+
+enum OpeningStatus {
+  OPEN
+  CLOSED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+model User {
+  id           BigInt   @id @default(autoincrement())
+  email        String   @unique(map: "uk_users_email") @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         Role
+  createdAt    DateTime @map("created_at") @db.DateTime(6)
+
+  profile          Profile?
+  applications     Application[]
+  tags             Tag[]
+  conversations    Conversation[]
+  trackedOpenings  UserTrackedOpening[]
+  createdOpenings  PlacementOpening[]
+
+  @@map("users")
+}
+
+model Profile {
+  id                BigInt    @id @default(autoincrement())
+  userId            BigInt    @unique @map("user_id")
+  name              String?   @db.VarChar(100)
+  resumeText        String?   @map("resume_text") @db.Text
+  targetRole        String?   @map("target_role") @db.VarChar(255)
+  yearsOfExperience Int?      @map("years_of_experience")
+  experienceSummary String?   @map("experience_summary") @db.Text
+  avatarPreset      String?   @map("avatar_preset") @db.VarChar(50)
+  avatarDataUrl     String?   @map("avatar_data_url") @db.LongText
+  createdAt         DateTime  @map("created_at") @db.DateTime(6)
+  updatedAt         DateTime? @map("updated_at") @db.DateTime(6)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("profiles")
+}
+
+model Application {
+  id                 BigInt            @id @default(autoincrement())
+  companyName        String            @map("company_name") @db.VarChar(100)
+  jobRole            String            @map("job_role") @db.VarChar(100)
+  status             ApplicationStatus
+  jobType            String?           @map("job_type") @db.VarChar(50)
+  jobUrl             String?           @map("job_url") @db.VarChar(500)
+  notes              String?           @db.Text
+  jobDescription     String?           @map("job_description") @db.Text
+  appliedDate        DateTime?         @map("applied_date") @db.Date
+  followUpDate       DateTime?         @map("follow_up_date") @db.Date
+  placementOpeningId BigInt?           @map("placement_opening_id")
+  userId             BigInt            @map("user_id")
+  createdAt          DateTime          @map("created_at") @db.DateTime(6)
+  updatedAt          DateTime?         @map("updated_at") @db.DateTime(6)
+
+  user       User             @relation(fields: [userId], references: [id])
+  tags       ApplicationTag[]
+  interviews Interview[]
+
+  @@index([userId, status], map: "idx_app_user_status")
+  @@index([userId, followUpDate], map: "idx_app_user_followup")
+  @@map("applications")
+}
+
+model Tag {
+  id     BigInt @id @default(autoincrement())
+  name   String @db.VarChar(50)
+  userId BigInt @map("user_id")
+
+  user         User             @relation(fields: [userId], references: [id])
+  applications ApplicationTag[]
+
+  @@unique([userId, name], map: "uk_user_tag_name")
+  @@map("tags")
+}
+
+model ApplicationTag {
+  applicationId BigInt @map("application_id")
+  tagId         BigInt @map("tag_id")
+
+  application Application @relation(fields: [applicationId], references: [id])
+  tag         Tag         @relation(fields: [tagId], references: [id])
+
+  @@id([applicationId, tagId])
+  @@map("application_tags")
+}
+
+model Interview {
+  id            BigInt           @id @default(autoincrement())
+  round         String           @db.VarChar(100)
+  interviewDate DateTime         @map("interview_date") @db.DateTime(6)
+  interviewType String?          @map("interview_type") @db.VarChar(50)
+  outcome       InterviewOutcome
+  notes         String?          @db.Text
+  applicationId BigInt           @map("application_id")
+  createdAt     DateTime         @map("created_at") @db.DateTime(6)
+
+  application Application @relation(fields: [applicationId], references: [id])
+
+  @@index([applicationId, interviewDate], map: "idx_interview_app_date")
+  @@map("interviews")
+}
+
+model PlacementOpening {
+  id                  BigInt        @id @default(autoincrement())
+  companyName         String        @map("company_name") @db.VarChar(100)
+  jobRole             String        @map("job_role") @db.VarChar(100)
+  jobType             String?       @map("job_type") @db.VarChar(50)
+  location            String?       @db.VarChar(100)
+  workMode            String?       @map("work_mode") @db.VarChar(50)
+  packageDetails      String?       @map("package_details") @db.VarChar(100)
+  eligibility         String?       @db.VarChar(500)
+  degree              String?       @db.VarChar(50)
+  degreeTypes         String?       @map("degree_types") @db.VarChar(255)
+  eligibleBranches    String?       @map("eligible_branches") @db.VarChar(255)
+  graduationYearStart Int?          @map("graduation_year_start")
+  graduationYearEnd   Int?          @map("graduation_year_end")
+  yearOfStudy         String?       @map("year_of_study") @db.VarChar(50)
+  minCgpa             Float?        @map("min_cgpa")
+  maxBacklogs         Int?          @map("max_backlogs")
+  createdByUserId     BigInt?       @map("created_by_user_id")
+  deadline            DateTime?     @db.Date
+  description         String?       @db.Text
+  applicationLink     String        @map("application_link") @db.VarChar(1000)
+  status              OpeningStatus
+  createdAt           DateTime      @map("created_at") @db.DateTime(6)
+  updatedAt           DateTime?     @map("updated_at") @db.DateTime(6)
+
+  createdBy User?                @relation(fields: [createdByUserId], references: [id])
+  trackedBy UserTrackedOpening[]
+
+  @@index([status], map: "idx_opening_status")
+  @@index([deadline], map: "idx_opening_deadline")
+  @@map("placement_openings")
+}
+
+model UserTrackedOpening {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt   @map("user_id")
+  openingId BigInt   @map("opening_id")
+  createdAt DateTime @map("created_at") @db.DateTime(6)
+
+  user    User             @relation(fields: [userId], references: [id])
+  opening PlacementOpening @relation(fields: [openingId], references: [id])
+
+  @@unique([userId, openingId], map: "uk_user_opening_track")
+  @@map("user_tracked_openings")
+}
+
+model Conversation {
+  id        BigInt    @id @default(autoincrement())
+  userId    BigInt    @map("user_id")
+  title     String    @db.VarChar(100)
+  createdAt DateTime  @map("created_at") @db.DateTime(6)
+  updatedAt DateTime? @map("updated_at") @db.DateTime(6)
+
+  user     User          @relation(fields: [userId], references: [id])
+  messages ChatMessage[]
+
+  @@index([userId, updatedAt], map: "idx_conv_user_updated")
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id             BigInt      @id @default(autoincrement())
+  conversationId BigInt      @map("conversation_id")
+  role           MessageRole
+  content        String      @db.Text
+  createdAt      DateTime    @map("created_at") @db.DateTime(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+
+  @@index([conversationId, createdAt], map: "idx_msg_conv_created")
+  @@map("chat_messages")
+}
