@@ -15,14 +15,34 @@ describe('POST /api/auth/register', () => {
     expect(res.body).toEqual({ id: expect.any(Number), email: 'new.student@test.local', role: 'USER' });
   });
 
-  it('keeps the existing placement-cell sign-up flow (role ADMIN)', async () => {
-    const res = await api().post('/api/auth/register').send({ email: 'cell@test.local', password: 'password123', role: 'ADMIN' });
-    expect(res.body.role).toBe('ADMIN');
+  it.each([
+    ['ADMIN', { role: 'ADMIN' }],
+    ['lower-case admin', { role: 'admin' }],
+    ['PLACEMENT_CELL', { role: 'PLACEMENT_CELL' }],
+    ['role array', { role: ['ADMIN'] }],
+    ['role object', { role: { name: 'ADMIN' } }],
+    ['extra privilege fields', { isAdmin: true, authorities: ['ROLE_ADMIN'], roles: ['ADMIN'] }],
+  ])('ignores role escalation attempts (%s): always creates a student', async (_label, extra) => {
+    const email = `escalate.${Math.random().toString(36).slice(2)}@test.local`;
+    const res = await api().post('/api/auth/register').send({ email, password: 'password123', ...extra });
+    expect(res.status).toBe(201);
+    expect(res.body.role).toBe('USER');
+
+    const stored = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(stored.role).toBe('USER');
+
+    const login = await api().post('/api/auth/login').send({ email, password: 'password123' });
+    expect(login.body.role).toBe('USER');
+    const admin = await api().get('/api/admin/openings').set('Authorization', `Bearer ${login.body.token}`);
+    expect(admin.status).toBe(403);
   });
 
-  it('always makes configured ADMIN_EMAIL accounts admins', async () => {
-    const res = await api().post('/api/auth/register').send({ email: 'Placement.Admin@test.local', password: 'password123' });
+  it('still makes configured ADMIN_EMAIL accounts admins (case-insensitive)', async () => {
+    const res = await api().post('/api/auth/register').send({ email: 'Placement.Admin@test.local', password: 'password123', role: 'USER' });
+    expect(res.status).toBe(201);
     expect(res.body.role).toBe('ADMIN');
+    const login = await api().post('/api/auth/login').send({ email: 'placement.admin@test.local', password: 'password123' });
+    expect((await api().get('/api/admin/openings').set('Authorization', `Bearer ${login.body.token}`)).status).toBe(200);
   });
 
   it('rejects duplicates, short passwords and invalid emails', async () => {

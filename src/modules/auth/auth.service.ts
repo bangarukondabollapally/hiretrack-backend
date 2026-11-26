@@ -18,10 +18,13 @@ const emailField = z
   .min(1, 'Email is required')
   .pipe(z.email({ error: 'Email must be a valid email address' }));
 
+/**
+ * Any `role` sent by the client is deliberately ignored (stripped by Zod): public
+ * registration never grants ADMIN. Older clients that still send it are not rejected.
+ */
 export const registerSchema = z.object({
   email: emailField,
   password: z.string({ error: 'Password is required' }).min(1, 'Password is required').min(8, 'Password must be at least 8 characters'),
-  role: z.string().nullish(),
 });
 
 export const loginSchema = z.object({
@@ -36,13 +39,11 @@ const configuredAdminEmails = (): string[] =>
     .filter(Boolean);
 
 /**
- * Role assignment preserves the existing registration flow: the register page lets
- * a placement cell choose ADMIN. Emails listed in ADMIN_EMAIL are always ADMIN.
+ * Server-side role decision for public registration. ADMIN only for emails the
+ * operator listed in ADMIN_EMAIL; everyone else is a student (USER).
  */
-function resolveRole(requested: string | null | undefined, email: string): Role {
-  if (configuredAdminEmails().includes(email)) return 'ADMIN';
-  const normalized = requested?.trim().toUpperCase();
-  return normalized === 'ADMIN' || normalized === 'PLACEMENT_CELL' ? 'ADMIN' : 'USER';
+function resolveRegistrationRole(email: string): Role {
+  return configuredAdminEmails().includes(email) ? 'ADMIN' : 'USER';
 }
 
 export async function register(input: z.infer<typeof registerSchema>) {
@@ -54,7 +55,7 @@ export async function register(input: z.infer<typeof registerSchema>) {
     data: {
       email,
       passwordHash: await bcrypt.hash(input.password, BCRYPT_ROUNDS),
-      role: resolveRole(input.role, email),
+      role: resolveRegistrationRole(email),
       createdAt: nowLocal(),
     },
   });
