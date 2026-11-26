@@ -1,141 +1,136 @@
 # HireTrack — Backend
 
-Spring Boot REST API for HireTrack, an AI-powered job application management system.
+REST API for HireTrack, an AI-powered job application management system. Node.js + TypeScript.
 
 ## Tech Stack
-- **Java 21**, Spring Boot 3.3.4, Maven
-- **Spring Security** with Stateless JWT Authentication & BCrypt Password Hashing
-- **Spring Data JPA** & **MySQL 8.0**
-- **AI Integration**: Groq API (`llama-3.3-70b-versatile`) for interactive career coaching and contextual prompt generation
-- **Documentation**: Springdoc OpenAPI / Swagger UI (`/swagger-ui.html`)
-- **Containerization**: Multi-stage Docker build with Docker Compose
+- **Node.js 22**, **TypeScript**, **Express 5**
+- **Prisma 7** ORM with the MariaDB/MySQL driver adapter, on **MySQL 8.0**
+- **Zod** for request and environment validation
+- **JWT** (`jsonwebtoken`) + **BCrypt** (`bcryptjs`), `USER` / `ADMIN` roles
+- **helmet**, **CORS**, **express-rate-limit**
+- **Groq API** for the AI career assistant (SSE streaming)
+- **OpenAPI 3.1** generated from the Zod schemas, served with Swagger UI
+- **Vitest + supertest** integration tests
+- **Docker** multi-stage image, **Docker Compose** with MySQL
 
 ## Documentation
-All architectural and API design documentation lives in `../docs/`:
-- `../docs/PRD.md` — Product requirements
-- `../docs/ARCHITECTURE.md` — System architecture and layering
-- `../docs/API.md` — Complete REST API specification
-- `../docs/SECURITY.md` — Security baseline and data isolation rules
+Architecture and API docs live in `../docs/`:
+- `../docs/API.md` — REST API contract (the frontend/backend boundary)
+- `../docs/ARCHITECTURE.md` — layers, data flow, AI assistant flow
+- `../docs/SECURITY.md` — security baseline and data isolation rules
+- `../docs/DECISIONS.md` — ADR-019 covers the move from Spring Boot to TypeScript
 
 ---
 
 ## Configuration & Environment Variables
 
-Copy `.env.example` to `.env` in the `backend/` directory:
-```bash
-cp .env.example .env
-```
-
-Ensure the following variables are configured in `.env`:
+Copy `.env.example` to `.env` in `backend/`. The variable names are the same as the previous backend, so an existing `.env` keeps working.
 
 | Variable | Required | Description | Example / Default |
 |---|---|---|---|
-| `DB_HOST` | Yes | MySQL hostname | `localhost` |
-| `DB_PORT` | Yes | MySQL port | `3307` (Docker host) / `3306` (container) |
-| `DB_NAME` | Yes | Database name | `hiretrack` |
-| `DB_SSL_MODE` | Yes | MySQL SSL mode | `DISABLED` (local) / `REQUIRED` (cloud) |
-| `DB_USERNAME` | Yes | Database user name | `hiretrack_user` |
-| `DB_PASSWORD` | Yes | Database password | (generate a strong password) |
-| `MYSQL_ROOT_PASSWORD` | Docker | MySQL root password for the Docker container | (generate a strong password) |
-| `JWT_SECRET` | Yes | HMAC-SHA secret (at least 256 bits) | (generate a strong secret key) |
-| `JWT_EXPIRATION_MS` | No | JWT validity in milliseconds | `86400000` (24 hours) |
-| `GROQ_API_KEY` | Yes | API key from Groq Cloud Console | `gsk_...` |
-| `GROQ_MODEL` | No | Groq LLM model name | `llama-3.3-70b-versatile` |
-| `FRONTEND_URL` | Yes | Frontend origin for CORS | `http://localhost:5173` |
-| `ADMIN_EMAIL` | No | Auto-provisioned admin email | `admin@hiretrack.local` |
-| `ADMIN_PASSWORD` | No | Auto-provisioned admin password | `admin123456` |
+| `DB_HOST` | Yes* | MySQL hostname | `localhost` |
+| `DB_PORT` | Yes* | MySQL port | `3307` (Docker host) / `3306` |
+| `DB_NAME` | Yes* | Database name | `hiretrack` |
+| `DB_URL` | No | Alternative to the three above: `jdbc:mysql://host:port/db?sslMode=REQUIRED` or `mysql://host:port/db` | — |
+| `DB_SSL_MODE` | No | `DISABLED` / `REQUIRED` (encrypt, no CA check) / `VERIFY_CA` / `VERIFY_IDENTITY` | `DISABLED` |
+| `DB_USERNAME` | Yes | Database user | `hiretrack_app` |
+| `DB_PASSWORD` | Yes | Database password | — |
+| `MYSQL_ROOT_PASSWORD` | Docker | Root password for the Compose MySQL container | — |
+| `JWT_SECRET` | Yes | HMAC secret, at least 32 characters. Keep the existing value to keep users logged in. | — |
+| `JWT_EXPIRATION_MS` | No | Token lifetime | `86400000` (24 h) |
+| `FRONTEND_URL` | Prod | Allowed CORS origin besides `http://localhost:5173` | `https://hiretrack.vercel.app` |
+| `ADMIN_EMAIL` | No | Comma-separated admin emails, created/promoted on startup | — |
+| `ADMIN_PASSWORD` | No | Password for newly created admins (provisioning runs only if both are set) | — |
+| `GROQ_API_KEY` | For AI | Groq API key | `gsk_...` |
+| `GROQ_MODEL` | For AI | Chat model | `openai/gpt-oss-120b` |
+| `GROQ_VISION_MODEL` | No | Model for image attachments (images rejected when unset) | — |
+| `GROQ_TEMPERATURE` | No | Sampling temperature | `0.4` |
+| `PORT` | No | HTTP port | `8080` |
+
+\* or `DB_URL`. The server validates its environment on startup and exits with a clear message if something required is missing.
 
 ---
 
-## Running with Docker (Recommended)
+## Running with Docker Compose
 
-HireTrack includes a multi-container Docker Compose setup (`backend/docker-compose.yml`) containing the Spring Boot API service and MySQL 8.0 database.
-
-> **Host Port Note for MySQL**: To prevent conflicts with any pre-existing local MySQL service running on host port `3306`, Docker maps host port `3307` to container port `3306` (`3307:3306`).
-> When connecting to MySQL from your host machine (e.g. via MySQL Workbench or DBeaver), use port `3307`. Inside the Docker network, the backend connects directly to `mysql:3306`.
-
-### 1. Build and Start Services
 ```bash
 docker compose up --build
 ```
 
-### 2. Verify Container Health
-Once running, check the service status:
+- API: `http://localhost:8080` — health: `GET /api/health`, DB health: `GET /actuator/health`
+- MySQL is exposed on host port `3307` (see ADR-010) and keeps its data in the `mysql_data` volume.
+
 ```bash
 docker compose ps
-```
-Or test the health endpoint:
-```bash
-curl http://localhost:8080/api/health
-# Response: {"status":"UP"}
+docker compose down          # stop (data is kept)
 ```
 
-### 3. Stop Services
+## Local Development (without Docker)
+
+Prerequisites: Node.js 20.19+ (22 recommended) and a reachable MySQL 8 database with the HireTrack schema.
+
 ```bash
-docker compose down
-# To also remove persistent database volumes:
-docker compose down -v
+npm install            # also generates the Prisma client
+npm run dev            # http://localhost:8080, restarts on change
+npm run typecheck
+npm run build && npm start   # production build (dist/)
 ```
+
+### Database schema
+
+The tables already exist (created by the original backend). `prisma/schema.prisma` maps onto them; **no migrations are run** against existing databases.
+
+```bash
+npm run db:check       # read-only: prints SQL that would differ between schema.prisma and the live DB (empty = in sync)
+```
+
+For a brand-new, empty database you can create the tables with `npx prisma db push`. Do not run `db push` against a database holding real data without reviewing `npm run db:check` first.
+
+### Tests
+
+Integration tests run the real HTTP app against a **disposable** MySQL database. The test setup refuses any database whose name does not end in `_test` or that is not on localhost.
+
+```bash
+# one-off test database (in-memory, removed with the container)
+docker run -d --name hiretrack-test-mysql -e MYSQL_ROOT_PASSWORD=test_only_root \
+  -e MYSQL_DATABASE=hiretrack_test -p 3310:3306 --tmpfs /var/lib/mysql mysql:8.0
+
+npm test
+```
+
+Override the connection with `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_NAME`, `TEST_DB_USERNAME`, `TEST_DB_PASSWORD`. The Groq API is mocked in tests.
 
 ---
 
-## Local Development (Without Docker)
+## API Documentation
 
-### Prerequisites
-- **Java 21 JDK**
-- **Maven 3.9+**
-- **MySQL 8.0+** running locally
+- Swagger UI: `http://localhost:8080/swagger-ui`
+- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 
-### 1. Configure Local Database
-Create database and user in MySQL:
-```sql
-CREATE DATABASE hiretrack;
-CREATE USER 'hiretrack_user'@'%' IDENTIFIED BY 'your_password';
-GRANT ALL PRIVILEGES ON hiretrack.* TO 'hiretrack_user'@'%';
-FLUSH PRIVILEGES;
-```
-
-### 2. Run the Application
-```bash
-mvn spring-boot:run
-```
-The application starts at `http://localhost:8080`.
-
-### 3. Run Test Suite
-Runs all unit and MockMvc integration tests (including authentication, data isolation, and authorization tests):
-```bash
-mvn test
-```
-
-### 4. Build Production JAR
-```bash
-mvn clean package -DskipTests
-```
+Request schemas are generated from the same Zod schemas the routes validate with. Full response shapes are in `../docs/API.md`.
 
 ---
 
-## API Endpoints & Interactive Documentation
-
-Once the server is running, access Swagger UI for interactive testing:
-- **Swagger UI**: `http://localhost:8080/swagger-ui.html`
-- **OpenAPI Specification**: `http://localhost:8080/v3/api-docs`
-
----
-
-## Package Structure
+## Project Structure
 
 ```
-src/main/java/com/hiretrack/
-├── HiretrackApplication.java   — Spring Boot entry point
-├── auth/                       — JWT Authentication (Register, Login, Password Hashing)
-├── user/                       — User entity & Profile management (Resume Text, Target Role)
-├── opening/                    — Placement Opening entity, DTOs, admin & student controllers
-├── application/                — Job Application CRUD & Filtering
-├── interview/                  — Interview Schedule & Timeline Tracking
-├── tag/                        — Application Tags & Association
-├── dashboard/                  — Metrics Aggregation (Application Counts, Conversion Rates)
-├── ai/                         — Groq AI integration & Contextual Prompt Builder
-├── assistant/                  — Conversation & Chat Message persistence (history endpoints)
-├── common/                     — Global Exception Handler, Health Endpoint, Custom Exceptions
-└── config/                     — Security Filter Chain, CORS, OpenAPI Swagger Config
+src/
+├── server.ts            — startup: DB connection, admin provisioning, HTTP server, graceful shutdown
+├── app.ts               — Express app: security middleware, route mounting, error handling
+├── config/              — environment validation, database connection settings
+├── db/prisma.ts         — Prisma Client
+├── lib/                 — errors, wall-clock date handling, validation helpers, logger
+├── middleware/          — authenticate / requireAdmin, rate limits, error handler
+├── docs/openapi.ts      — OpenAPI document
+└── modules/
+    ├── auth/            — register, login, JWT, admin provisioning
+    ├── applications/    — application CRUD with ownership checks
+    ├── interviews/      — per-application and global interview routes
+    ├── tags/            — tags and application-tag links
+    ├── dashboard/       — status counts, upcoming interviews, follow-ups
+    ├── openings/        — student browsing/tracking and admin management
+    ├── profile/         — profile and resume
+    └── assistant/       — chat (SSE + JSON), conversations, context and prompt builders, Groq client
+prisma/schema.prisma     — models mapped to the existing MySQL tables
+tests/                   — Vitest + supertest integration tests
 ```

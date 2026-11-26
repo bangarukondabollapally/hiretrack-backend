@@ -1,23 +1,19 @@
-# Maven build output
-target/
-*.jar
-*.war
-*.ear
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Generated Prisma client (rebuilt by `npm run build` / `npx prisma generate`)
+src/generated/
 
 # Environment — never commit secrets
 .env
 
 # IDE files
 .idea/
+.vscode/
 *.iml
-.classpath
-.project
-.settings/
-*.sublime-workspace
 
 # OS
 .DS_Store
 Thumbs.db
-
-# Spring Boot devtools restart
-.spring-boot-devtools.properties

@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+src/generated
+tests
+.env
+.env.*
+.git
+.idea
+.vscode
+*.md

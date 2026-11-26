@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   mysql-db:
     image: mysql:8.0
@@ -34,10 +32,15 @@ services:
       DB_NAME: ${DB_NAME:-hiretrack}
       DB_USERNAME: ${DB_USERNAME:-hiretrack_app}
       DB_PASSWORD: ${DB_PASSWORD:-hiretrack@2026}
+      DB_SSL_MODE: DISABLED
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+      FRONTEND_URL: ${FRONTEND_URL:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       GROQ_API_KEY: ${GROQ_API_KEY}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GROQ_VISION_MODEL: ${GROQ_VISION_MODEL:-}
     depends_on:
       mysql-db:
         condition: service_healthy

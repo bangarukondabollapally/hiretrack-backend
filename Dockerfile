@@ -1,18 +1,24 @@
-# Stage 1: Build JAR using Maven
-FROM maven:3.9.6-eclipse-temurin-21 AS build
+# ---- Build: install all deps, generate Prisma client, compile TypeScript
+FROM node:22-alpine AS build
 WORKDIR /app
-COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2 mvn dependency:go-offline -B
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY tsconfig.json tsconfig.build.json prisma.config.ts ./
+COPY prisma ./prisma
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn package -DskipTests
+RUN npm run build
 
-# Stage 2: Runtime image using lightweight JRE
-FROM eclipse-temurin:21-jre-alpine
+# ---- Runtime: production deps + compiled output only
+FROM node:22-alpine
 WORKDIR /app
-COPY --from=build /app/target/hiretrack-backend-0.0.1-SNAPSHOT.jar app.jar
-
-ENV JAVA_OPTS="-Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m -Xss512k -XX:TieredStopAtLevel=1"
-
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+# @prisma/client lists the Prisma CLI as an optional peer (lockfile: devOptional). The runtime only
+# needs the generated client + MySQL adapter, so omit optional deps to keep the CLI/Studio out of the image.
+RUN npm ci --omit=dev --omit=optional --ignore-scripts && npm cache clean --force
+COPY --from=build /app/dist ./dist
+USER node
 EXPOSE 8080
-
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:${PORT:-8080}/api/health || exit 1
+CMD ["node", "dist/server.js"]
