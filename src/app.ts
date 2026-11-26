@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
-import { authenticate } from './middleware/auth.js';
+import { authenticate, requireStudent } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { buildOpenApiDocument } from './docs/openapi.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -71,6 +71,7 @@ export function createApp() {
   api.use('/openings', openingsRouter);
   api.use('/admin/openings', adminOpeningsRouter);
   api.use('/profile', profileRouter);
+  api.use('/assistant', requireStudent);
   api.use('/assistant/conversations', conversationsRouter);
   api.use('/assistant', chatRouter);
   app.use('/api', api);

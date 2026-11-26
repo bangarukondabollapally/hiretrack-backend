@@ -29,6 +29,17 @@ const profileSchema = z.object({
   experienceSummary: z.string().max(3000).optional(),
   avatarPreset: z.string().optional(),
   avatarDataUrl: z.string().optional(),
+  skills: z.array(z.string().max(50)).max(60).optional(),
+  projects: z
+    .array(z.object({ title: z.string().max(100), techStack: z.array(z.string()).max(15).optional(), description: z.string().max(1000).optional() }))
+    .max(10)
+    .optional(),
+  degreeType: z.string().optional(),
+  branch: z.string().max(50).optional(),
+  yearOfStudy: z.enum(['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year', 'Graduated']).optional(),
+  graduationYear: z.number().int().min(2000).max(2100).nullable().optional(),
+  cgpa: z.number().min(0).max(10).nullable().optional(),
+  activeBacklogs: z.number().int().min(0).max(50).nullable().optional(),
 });
 
 const idParam = (name: string) => ({ name, in: 'path', required: true, schema: { type: 'integer', minimum: 1 } });

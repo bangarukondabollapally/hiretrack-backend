@@ -46,6 +46,7 @@ Copy `.env.example` to `.env` in `backend/`. The variable names are the same as 
 | `GROQ_VISION_MODEL` | No | Model for image attachments (images rejected when unset) | — |
 | `GROQ_TEMPERATURE` | No | Sampling temperature | `0.4` |
 | `PORT` | No | HTTP port | `8080` |
+| `DB_AUTO_UPGRADE` | No | Add missing nullable columns on startup (see below); `false` to manage manually | `true` |
 
 \* or `DB_URL`. The server validates its environment on startup and exits with a clear message if something required is missing.
 
@@ -78,10 +79,13 @@ npm run build && npm start   # production build (dist/)
 
 ### Database schema
 
-The tables already exist (created by the original backend). `prisma/schema.prisma` maps onto them; **no migrations are run** against existing databases.
+The tables already exist (created by the original backend). `prisma/schema.prisma` maps onto them; **no Prisma migrations are run** against existing databases.
+
+Columns added since then (career-assistant skills, education, projects, opening skills, message guidance) are created by `src/db/schemaUpgrade.ts`. It runs on startup unless `DB_AUTO_UPGRADE=false`, and only executes `ALTER TABLE … ADD COLUMN … NULL` for columns that `information_schema` reports missing — it never alters, drops or rewrites existing columns or data. The database user needs `ALTER` permission (the previous backend's `ddl-auto: update` required the same).
 
 ```bash
 npm run db:check       # read-only: prints SQL that would differ between schema.prisma and the live DB (empty = in sync)
+npm run db:upgrade     # apply the additive column upgrade once, then exit
 ```
 
 For a brand-new, empty database you can create the tables with `npx prisma db push`. Do not run `db push` against a database holding real data without reviewing `npm run db:check` first.
@@ -130,7 +134,9 @@ src/
     ├── dashboard/       — status counts, upcoming interviews, follow-ups
     ├── openings/        — student browsing/tracking and admin management
     ├── profile/         — profile and resume
-    └── assistant/       — chat (SSE + JSON), conversations, context and prompt builders, Groq client
+    └── assistant/       — career assistant: chat (SSE + JSON), conversations, context and prompt builders,
+                           intent/reference resolution, structured-output validation, Groq client
+        └── matching/    — deterministic eligibility, skill matching and readiness (no AI)
 prisma/schema.prisma     — models mapped to the existing MySQL tables
 tests/                   — Vitest + supertest integration tests
 ```

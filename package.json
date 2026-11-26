@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prisma:generate": "prisma generate",
+    "db:upgrade": "tsx src/db/runUpgrade.ts",
     "db:check": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script"
   },
   "dependencies": {

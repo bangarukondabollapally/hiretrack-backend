@@ -44,6 +44,15 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+/** Student-only features (the career assistant works on a student's own profile and applications). */
+export function requireStudent(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.role !== 'USER') {
+    res.status(403).json(errorBody(403, 'The career assistant is available to student accounts only'));
+    return;
+  }
+  next();
+}
+
 /** For handlers mounted behind `authenticate`. */
 export function currentUser(req: Request): AuthUser {
   if (!req.user) throw new Error('currentUser() used on an unauthenticated route');

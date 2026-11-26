@@ -24,6 +24,12 @@ const envSchema = z.object({
   GROQ_MODEL: optionalString,
   GROQ_VISION_MODEL: optionalString,
   GROQ_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.4),
+
+  // Add missing nullable columns on startup (see src/db/schemaUpgrade.ts). Set to "false" to manage manually.
+  DB_AUTO_UPGRADE: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim().toLowerCase() !== 'false'),
 });
 
 const parsed = envSchema.safeParse(process.env);
