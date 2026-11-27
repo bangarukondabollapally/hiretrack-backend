@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db/prisma.js';
-import { api, createUser, isoDate, resetDb, type TestUser } from './helpers.js';
+import { api, createUser, isoDate, resetDb, validOpening, type TestUser } from './helpers.js';
 
 let alice: TestUser;
 let bob: TestUser;
@@ -37,7 +37,7 @@ describe('applications', () => {
 
     const list = await api().get('/api/applications').set(alice.auth);
     expect(list.body).toEqual([
-      { id, companyName: 'Globex', jobRole: 'Backend Intern', status: 'APPLIED', appliedDate: '2026-10-01', followUpDate: '2026-10-08', tags: [] },
+      { id, companyName: 'Globex', jobRole: 'Backend Intern', status: 'APPLIED', appliedDate: '2026-10-01', followUpDate: '2026-10-08', placementOpeningId: null, tags: [] },
     ]);
 
     const updated = await api()
@@ -147,5 +147,42 @@ describe('dashboard', () => {
     expect(body.upcomingInterviews).toEqual([
       { applicationId: due.id, companyName: 'Due Co', jobRole: 'Backend Intern', interviewDate: `${isoDate(2)}T09:30:00` },
     ]);
+  });
+});
+
+describe('applications linked to HireTrack openings', () => {
+  const openingFor = async () => {
+    const admin = await createUser(`cell.${Math.random().toString(36).slice(2)}@test.local`, 'ADMIN');
+    return (await api().post('/api/admin/openings').set(admin.auth).send(validOpening)).body as { id: number };
+  };
+
+  it('links an application to an opening and exposes the link in the list', async () => {
+    const opening = await openingFor();
+    const res = await createApp(alice, { companyName: 'Acme Corp', placementOpeningId: opening.id });
+    expect(res.status).toBe(201);
+    expect(res.body.placementOpeningId).toBe(opening.id);
+    const list = (await api().get('/api/applications').set(alice.auth)).body;
+    expect(list[0].placementOpeningId).toBe(opening.id);
+  });
+
+  it('rejects a second application for the same opening, per student only', async () => {
+    const opening = await openingFor();
+    await createApp(alice, { placementOpeningId: opening.id });
+    const dup = await createApp(alice, { placementOpeningId: opening.id });
+    expect(dup.status).toBe(409);
+    expect(dup.body.message).toMatch(/^You already have an application for this opening/);
+    expect((await createApp(bob, { placementOpeningId: opening.id })).status).toBe(201); // other students unaffected
+    expect((await createApp(alice, {})).status).toBe(201); // manual applications are never duplicates
+  });
+
+  it('rejects links to missing openings and duplicate links on update', async () => {
+    expect((await createApp(alice, { placementOpeningId: 999999 })).status).toBe(404);
+    const opening = await openingFor();
+    const linked = (await createApp(alice, { placementOpeningId: opening.id })).body;
+    const manual = (await createApp(alice, {})).body;
+    const update = (id: number, placementOpeningId: number) =>
+      api().put(`/api/applications/${id}`).set(alice.auth).send({ companyName: 'X', jobRole: 'Y', status: 'APPLIED', placementOpeningId });
+    expect((await update(manual.id, opening.id)).status).toBe(409);
+    expect((await update(linked.id, opening.id)).status).toBe(200); // re-saving its own link is fine
   });
 });

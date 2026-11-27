@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { prisma } from '../../db/prisma.js';
-import { forbidden, notFound } from '../../lib/errors.js';
+import { conflict, forbidden, notFound } from '../../lib/errors.js';
 import { formatDate, nowLocal } from '../../lib/dates.js';
 import { enumValue, optionalDate, optionalString, requiredString, toId } from '../../lib/validation.js';
 import { ApplicationStatus } from '../../generated/prisma/enums.js';
@@ -76,8 +76,26 @@ export async function listApplications(userId: bigint) {
     status: app.status,
     appliedDate: formatDate(app.appliedDate),
     followUpDate: formatDate(app.followUpDate),
+    placementOpeningId: toId(app.placementOpeningId),
     tags: app.tags.map(({ tag }) => tag.name).sort(),
   }));
+}
+
+/**
+ * A linked HireTrack opening must exist, and a student can have only one
+ * application per opening (manual/external applications are not linked and
+ * are never treated as duplicates).
+ */
+async function assertOpeningLinkAllowed(openingId: bigint, userId: bigint, exceptApplicationId?: bigint) {
+  const opening = await prisma.placementOpening.findUnique({ where: { id: openingId }, select: { id: true } });
+  if (!opening) throw notFound(`Placement opening not found with id: ${openingId}`);
+  const existing = await prisma.application.findFirst({
+    where: { userId, placementOpeningId: openingId, ...(exceptApplicationId ? { id: { not: exceptApplicationId } } : {}) },
+    select: { id: true, companyName: true, jobRole: true },
+  });
+  if (existing) {
+    throw conflict(`You already have an application for this opening (${existing.companyName} — ${existing.jobRole}, Application #${existing.id})`);
+  }
 }
 
 export async function getApplication(id: bigint, userId: bigint) {
@@ -87,6 +105,7 @@ export async function getApplication(id: bigint, userId: bigint) {
 }
 
 export async function createApplication(input: ApplicationInput, userId: bigint) {
+  if (input.placementOpeningId != null) await assertOpeningLinkAllowed(BigInt(input.placementOpeningId), userId);
   const now = nowLocal();
   const app = await prisma.application.create({
     data: {
@@ -110,7 +129,10 @@ export async function createApplication(input: ApplicationInput, userId: bigint)
 }
 
 export async function updateApplication(id: bigint, input: ApplicationInput, userId: bigint) {
-  await getOwnedApplication(id, userId, 'update this application');
+  const current = await getOwnedApplication(id, userId, 'update this application');
+  if (input.placementOpeningId != null && BigInt(input.placementOpeningId) !== current.placementOpeningId) {
+    await assertOpeningLinkAllowed(BigInt(input.placementOpeningId), userId, id);
+  }
   const app = await prisma.application.update({
     where: { id },
     data: {
